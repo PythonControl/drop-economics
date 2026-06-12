@@ -1,0 +1,4 @@
+pyyaml
+google-genai
+requests
+python-dotenv

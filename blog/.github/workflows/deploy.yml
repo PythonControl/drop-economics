@@ -1,0 +1,37 @@
+name: Deploy blog to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'blog/**'
+      - 'episodes/**/config.yaml'
+      - 'pipeline/blogpage.py'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: pip install pyyaml
+
+      - name: Regenerate all episode pages
+        run: |
+          for ep_dir in episodes/*/; do
+            python pipeline/blogpage.py "$ep_dir"
+          done
+
+      - name: Deploy to gh-pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./blog
+          publish_branch: gh-pages

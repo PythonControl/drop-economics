@@ -1,0 +1,86 @@
+# DROP ECONOMICS — Episode 001: "The Drop Counter"
+episode:
+  number: 1
+  slug: drop-counter
+  title: "The Drop Counter"
+  duration_seconds: 15
+  aspect_ratio: "9:16"
+  resolution: [1080, 1920]
+
+# All math is recomputed by pipeline/factcheck.py from these inputs.
+math:
+  billionaire_name: "Elon Musk"
+  billionaire_net_worth_usd: 1.0e12
+  purchase_label: "a $200 bottle of Dom Pérignon"
+  purchase_price_usd: 200
+  viewer_net_worth_eur: 100000
+  eur_usd_rate: 1.08
+  water_price_eur_per_m3: 2.00      # Hamburg tap water (approx.)
+  drops_per_ml: 20                  # pharmaceutical standard
+
+shots:
+  - id: 1
+    start: 0.0
+    end: 1.5
+    prompt: >
+      Extreme macro shot, slow motion: a single water drop falls from a
+      glass pipette into an empty crystal glass, dark moody background,
+      dramatic side lighting, the drop glitters, cinematic, shallow
+      depth of field, photorealistic, vertical 9:16
+    overlay: "Elon Musk just bought a $200 bottle of champagne."
+  - id: 2
+    start: 1.5
+    end: 3.0
+    prompt: >
+      Macro shot: glass pipette hovering over an empty crystal glass,
+      dark background, dramatic side light, anticipation, photorealistic,
+      vertical 9:16
+    overlay: "Here's what that costs HIM."
+    counter: {from: 0, to: 0}
+  - id: 3
+    start: 3.0
+    end: 11.0
+    prompt: >
+      Macro time-lapse feel: rapid rhythmic water drops falling from a
+      pipette into a crystal glass, droplets sparkling in backlight,
+      dark background, energetic, photorealistic, vertical 9:16
+    overlay_mid: "His net worth: $1,000,000,000,000. Yours: $108,000."
+    overlay_mid_at: 7.0
+    counter: {from: 0, to: 190}
+  - id: 4
+    start: 11.0
+    end: 13.0
+    prompt: >
+      Macro shot, freeze-like calm: crystal glass with a small pool of
+      water at the bottom, last ripple settling, dark background,
+      dramatic side light, photorealistic, vertical 9:16
+    overlay: "For you, his bottle = 200 drops of tap water."
+    counter: {from: 200, to: 200}
+  - id: 5
+    start: 13.0
+    end: 15.0
+    prompt: >
+      Macro shot: a crystal glass with a tiny amount of water is lifted
+      slightly as if for a toast, dark background, warm rim light,
+      celebratory, photorealistic, vertical 9:16
+    overlay: "Cheers. 🥂"
+
+sound:
+  - id: tick
+    prompt: "single clean water drop tick, ASMR, dry"
+    usage: "one per drop, accelerating like a geiger counter, 0-11s"
+  - id: silence
+    usage: "1 second of silence at 11-12s"
+  - id: cork
+    prompt: "champagne cork pop, close, punchy"
+    usage: "at 13s"
+
+captions:
+  tiktok: >
+    He spends $200. You spend 200 drops. Same luxury.
+    #wealthinequality #elonmusk #billionaire #math #fyp
+  reels: >
+    A $200 Dom Pérignon costs Elon Musk 0.00000002% of his net worth.
+    The same share of a €100k net worth? 200 drops of tap water.
+    Cheers. 🥂
+  shorts_title: "What $200 feels like when you own $1 trillion"

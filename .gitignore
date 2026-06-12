@@ -1,0 +1,22 @@
+# Environment — never commit secrets
+.env
+
+# Generated video assets (large binaries — regenerate with pipeline)
+episodes/*/assets/shot_*.mp4
+episodes/*/assets/rendered_shot_*.mp4
+episodes/*/assets/concat.txt
+
+# Output videos (regenerate with assemble.py)
+episodes/*/output/*.mp4
+episodes/*/output/loopcheck_*.png
+
+# Generated sounds (regenerate with generate_sound.py)
+episodes/*/assets/sound_*.mp3
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+DS_Store
+.DS_Store
