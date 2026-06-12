@@ -3,10 +3,7 @@ name: Deploy blog to GitHub Pages
 on:
   push:
     branches: [main]
-    paths:
-      - 'blog/**'
-      - 'episodes/**/config.yaml'
-      - 'pipeline/blogpage.py'
+  workflow_dispatch:
 
 permissions:
   contents: write
