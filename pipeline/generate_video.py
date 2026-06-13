@@ -1,36 +1,29 @@
 """generate_video.py — generate AI video shots via Replicate (Kling v3).
 
 SAFE BY DEFAULT: runs in --dry-run mode unless you pass --live.
-Dry-run prints every prompt + a cost estimate and makes NO api calls.
 
 Usage:
     python pipeline/generate_video.py episodes/001-drop-counter            # dry-run
     python pipeline/generate_video.py episodes/001-drop-counter --live    # real calls
-    python pipeline/generate_video.py episodes/001-drop-counter --live --pro  # 1080p
 
 Requires (live mode only): REPLICATE_API_TOKEN in .env and
     pip install replicate python-dotenv requests
 Saves clips as episodes/<ep>/assets/shot_N.mp4
-
-Pricing (Kling v3 on Replicate, approx):
-  Standard (720p): ~$0.28/run
-  Pro (1080p):     ~$0.55/run
-Each shot is generated at its natural duration (capped to 5s min, 15s max).
 """
 import os
+import subprocess
 import sys
 from pathlib import Path
 
 import yaml
 
 MODEL = "kwaivgi/kling-v3-video"
-PRICE_STANDARD = 0.28
-PRICE_PRO = 0.55
-MIN_DUR = 5     # Kling minimum duration
+PRICE = 0.28
+MIN_DUR = 5
 MAX_DUR = 15
 
 
-def load_env() -> None:
+def load_env():
     try:
         from dotenv import load_dotenv
         load_dotenv()
@@ -38,36 +31,33 @@ def load_env() -> None:
         pass
 
 
-def clamp_dur(dur: float) -> int:
-    """Kling requires integer seconds, 5–15."""
+def clamp_dur(dur):
     return max(MIN_DUR, min(MAX_DUR, round(dur)))
 
 
-def main() -> None:
-    if len(sys.argv) < 2:
-        sys.exit("Usage: python pipeline/generate_video.py <episode_dir> [--live] [--pro]")
+def trim(src, dst, duration):
+    subprocess.run(["ffmpeg", "-y", "-i", str(src), "-t", str(duration),
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-an", str(dst)],
+                   check=True, capture_output=True)
 
+
+def main():
+    if len(sys.argv) < 2:
+        sys.exit("Usage: python pipeline/generate_video.py <episode_dir> [--live]")
     ep_dir = Path(sys.argv[1])
     live = "--live" in sys.argv
-    pro = "--pro" in sys.argv
-    mode = "pro" if pro else "standard"
-    price = PRICE_PRO if pro else PRICE_STANDARD
-
     cfg = yaml.safe_load((ep_dir / "config.yaml").read_text(encoding="utf-8"))
     shots = cfg["shots"]
-    total_cost = len(shots) * price
 
     print(f"{'LIVE RUN' if live else 'DRY RUN (no cost)'} — "
-          f"{len(shots)} shots ({mode}), est. total ~${total_cost:.2f}\n")
-
+          f"{len(shots)} shots, est. ~${len(shots)*PRICE:.2f}\n")
     for shot in shots:
         dur = float(shot["end"]) - float(shot["start"])
-        gen_dur = clamp_dur(dur)
-        print(f"--- Shot {shot['id']} (target {dur:.1f}s → generate {gen_dur}s) ---")
+        print(f"--- Shot {shot['id']} ({dur:.1f}s → {clamp_dur(dur)}s) ---")
         print(shot["prompt"].strip(), "\n")
 
     if not live:
-        print(f"Dry-run complete. Re-run with --live (requires REPLICATE_API_TOKEN in .env).")
+        print("Dry-run complete. Re-run with --live (requires REPLICATE_API_TOKEN in .env).")
         return
 
     load_env()
@@ -76,13 +66,7 @@ def main() -> None:
         sys.exit("REPLICATE_API_TOKEN missing in .env")
     os.environ["REPLICATE_API_TOKEN"] = token
 
-    try:
-        import replicate
-    except ImportError:
-        sys.exit("Install SDK first: pip install replicate")
-
-    import requests
-
+    import replicate, requests
     (ep_dir / "assets").mkdir(exist_ok=True)
 
     for shot in shots:
@@ -92,30 +76,52 @@ def main() -> None:
         if out.exists():
             print(f"shot_{shot['id']}.mp4 exists — skipping.")
             continue
-
-        print(f"Generating shot {shot['id']} ({gen_dur}s, {mode}) ...")
-        output = replicate.run(
-            MODEL,
-            input={
-                "prompt": shot["prompt"].strip(),
-                "duration": gen_dur,
-                "aspect_ratio": "9:16",
-                "mode": mode,
-                "generate_audio": False,
-            },
-        )
-
-        # output is a URL string or FileOutput object
-        url = str(output) if not hasattr(output, "url") else output.url
-        print(f"  downloading {url[:70]}...")
+        print(f"Generating shot {shot['id']} ({gen_dur}s) ...")
+        import time
+        for attempt in range(5):
+            prediction = replicate.models.predictions.create(
+                MODEL,
+                input={
+                    "prompt": shot["prompt"].strip(),
+                    "duration": gen_dur,
+                    "aspect_ratio": "9:16",
+                    "mode": "standard",
+                    "generate_audio": False,
+                },
+            )
+            print(f"  prediction {prediction.id} — polling...")
+            while prediction.status not in ("succeeded", "failed", "canceled"):
+                time.sleep(15)
+                try:
+                    prediction.reload()
+                except Exception:
+                    time.sleep(15)
+                print(f"  status: {prediction.status}")
+            if prediction.status == "succeeded":
+                break
+            if "Queue is full" in str(prediction.error):
+                wait = 30 * (attempt + 1)
+                print(f"  queue full, retrying in {wait}s...")
+                time.sleep(wait)
+            else:
+                sys.exit(f"Shot {shot['id']} failed: {prediction.error}")
+        else:
+            sys.exit(f"Shot {shot['id']} failed after 5 retries: queue full")
+        url = prediction.output if isinstance(prediction.output, str) else prediction.output[0]
+        print(f"  downloading...")
         r = requests.get(url, stream=True, timeout=300)
         r.raise_for_status()
-        out.write_bytes(r.content)
-        print(f"  saved -> {out.name}")
+        raw = ep_dir / "assets" / f"shot_{shot['id']}_raw.mp4"
+        raw.write_bytes(r.content)
+        if dur < gen_dur - 0.1:
+            trim(raw, out, dur)
+            raw.unlink()
+            print(f"  trimmed to {dur:.1f}s -> {out.name}")
+        else:
+            raw.rename(out)
+            print(f"  saved -> {out.name}")
 
-    print("\nAll shots generated. Next: render_overlays.py (without "
-          "--placeholder), then assemble.py")
-
+    print("\nAll shots done. Next: render_overlays.py then assemble.py")
 
 if __name__ == "__main__":
     main()
